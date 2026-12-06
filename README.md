@@ -21,6 +21,8 @@
 <p align="center"><img src="docs/screenshots/settings-appearance.png" width="780" alt="Stingray appearance settings: icon themes and dark mode"></p>
 
 
+**User guide:** [docs/Stingray-User-Guide-v2.1.1.pdf](docs/Stingray-User-Guide-v2.1.1.pdf) (written for v2.1.1; v2.2.0 adds the search window, cloud email and free-space view).
+
 ## What it does
 
 
