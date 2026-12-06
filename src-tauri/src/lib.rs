@@ -177,6 +177,7 @@ pub fn run() {
             desktop::missing_snap_connections,
             search::search_start,
             search::search_stop,
+            system::disk_space,
             commands::app_info,
             commands::get_settings,
             commands::save_settings,

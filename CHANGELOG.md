@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.1
+
+- Search: wildcards work as in Windows (*.pdf, report?.docx), and "Documents" now includes PDFs, spreadsheets and presentations.
+- Search shows a spinner and a moving bar while it runs.
+- Google Drive and OneDrive now show the account email in the sidebar.
+- Home and every mounted drive show a free-space bar in the sidebar, like the cloud drives.
+
 ## 2.2.0
 
 - New Search window (Search button or Ctrl+Shift+F): type part of a name, pick where to look (this folder, Home or a cloud drive), and narrow it down by kind of file, date changed and size. Results appear as they are found; double-click to open, or "Open folder" to go to where the file is.

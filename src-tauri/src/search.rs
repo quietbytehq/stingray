@@ -80,9 +80,17 @@ impl Matcher {
         }
     }
 
+    /// Every word must match: a plain word anywhere in the name, a word with * or ? as a
+    /// Windows-style wildcard pattern over the whole name (e.g. *.pdf, report?.docx).
     fn name_ok(&self, name: &str) -> bool {
         let lower = name.to_lowercase();
-        self.words.iter().all(|w| lower.contains(w.as_str()))
+        self.words.iter().all(|w| {
+            if w.contains('*') || w.contains('?') {
+                wildcard(w.as_bytes(), lower.as_bytes())
+            } else {
+                lower.contains(w.as_str())
+            }
+        })
     }
 
     fn accepts(&self, name: &str, is_dir: bool, size: i64, modified: Option<SystemTime>) -> bool {
@@ -101,6 +109,32 @@ impl Matcher {
             _ => true,
         }
     }
+}
+
+/// Matches `*` (any run of characters) and `?` (one character) against the whole name.
+fn wildcard(pattern: &[u8], text: &[u8]) -> bool {
+    let (mut p, mut t) = (0, 0);
+    let (mut star, mut mark) = (None, 0);
+    while t < text.len() {
+        if p < pattern.len() && (pattern[p] == b'?' || pattern[p] == text[t]) {
+            p += 1;
+            t += 1;
+        } else if p < pattern.len() && pattern[p] == b'*' {
+            star = Some(p);
+            mark = t;
+            p += 1;
+        } else if let Some(s) = star {
+            p = s + 1;
+            mark += 1;
+            t = mark;
+        } else {
+            return false;
+        }
+    }
+    while p < pattern.len() && pattern[p] == b'*' {
+        p += 1;
+    }
+    p == pattern.len()
 }
 
 fn rfc3339(time: SystemTime) -> Option<String> {
@@ -305,6 +339,15 @@ mod tests {
         assert!(m.accepts("Annual 2026 Report.pdf", false, 10, None));
         assert!(!m.accepts("Annual Report.pdf", false, 10, None));
         assert!(Matcher::new(&req("")).accepts("anything", true, -1, None));
+    }
+
+    #[test]
+    fn wildcards_work_like_windows() {
+        let m = Matcher::new(&req("*.pdf"));
+        assert!(m.accepts("Invoice March.PDF", false, 10, None));
+        assert!(!m.accepts("invoice.pdf.txt", false, 10, None));
+        assert!(Matcher::new(&req("report?.docx")).accepts("Report1.docx", false, 1, None));
+        assert!(Matcher::new(&req("*.pdf invoice")).accepts("old invoice.pdf", false, 1, None));
     }
 
     #[test]

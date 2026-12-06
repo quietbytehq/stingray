@@ -85,7 +85,11 @@
   function keep(entry: FileEntry): boolean {
     if (type === "all") return true;
     if (type === "folders") return entry.isDir;
-    return !entry.isDir && fileKind(entry.name, false) === type;
+    if (entry.isDir) return false;
+    const kind = fileKind(entry.name, false);
+    // "Documents" means office files of any sort, as in Windows: PDFs, sheets and slides too.
+    if (type === "document") return kind === "document" || kind === "pdf" || kind === "spreadsheet" || kind === "presentation";
+    return kind === type;
   }
   const shown = $derived(results.filter(keep));
 
@@ -187,7 +191,7 @@
         <span>What are you looking for?</span>
         <span class="query">
           <Search size={16} strokeWidth={1.75} aria-hidden="true" />
-          <input bind:this={input} bind:value={query} placeholder="Type part of the name, e.g. invoice or holiday" spellcheck="false" />
+          <input bind:this={input} bind:value={query} placeholder="Part of the name, e.g. invoice, holiday, or *.pdf" spellcheck="false" />
         </span>
       </label>
 
@@ -238,7 +242,7 @@
 
     <div class="status">
       {#if running}
-        Searching… {shown.length} found so far
+        <span class="searching"><span class="spinner" aria-hidden="true"></span>Searching… {shown.length} found so far</span>
       {:else if failed}
         <span class="error">Search didn't finish: {failed}</span>
       {:else if searched}
@@ -247,6 +251,8 @@
         Tip: leave the name empty to find, for example, all pictures changed this week.
       {/if}
     </div>
+
+    <div class="progress" class:on={running} aria-hidden="true"><span></span></div>
 
     <div class="results" role="listbox" aria-label="Search results">
       {#each shown as entry (entry.path)}
@@ -421,6 +427,60 @@
     padding: 8px 16px;
     font-size: 12.5px;
     color: var(--text-secondary);
+  }
+  .searching {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text);
+  }
+  .spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+    border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .progress {
+    height: 3px;
+    margin: 0 16px 6px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: transparent;
+  }
+  .progress.on {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .progress span {
+    display: none;
+    width: 35%;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .progress.on span {
+    display: block;
+    animation: slide 1.2s ease-in-out infinite;
+  }
+  @keyframes slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(290%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner,
+    .progress.on span {
+      animation-duration: 3s;
+    }
   }
   .error {
     color: #d9443a;

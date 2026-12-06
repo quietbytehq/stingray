@@ -143,6 +143,24 @@
     ]);
   }
 
+  // Free space on Home and on each mounted drive, refreshed every minute.
+  let localSpace = $state<Record<string, { free: number; total: number } | null>>({});
+  async function refreshSpace() {
+    const paths = [...drives.places.filter((p) => p.kind === "home").map((p) => p.path), ...disks.map((d) => d.mountPoint).filter((m): m is string => !!m)];
+    if (!paths.length) return;
+    const found = await api.diskSpace(paths).catch(() => [] as ({ free: number; total: number } | null)[]);
+    const next: Record<string, { free: number; total: number } | null> = {};
+    paths.forEach((p, i) => (next[p] = found[i] ?? null));
+    localSpace = next;
+  }
+  $effect(() => {
+    void drives.places.length;
+    void disks.length;
+    void refreshSpace();
+    const timer = window.setInterval(() => void refreshSpace(), 60_000);
+    return () => window.clearInterval(timer);
+  });
+
   /** Bytes as "8.2 GB" for the free-space line under a cloud drive. */
   function formatSpace(bytes: number): string {
     const units = ["B", "KB", "MB", "GB", "TB", "PB"];
@@ -160,21 +178,25 @@
   <span class="dot {light}" title={LIGHT_TEXT[light]} aria-label={LIGHT_TEXT[light]}></span>
 {/snippet}
 
+{#snippet spaceBar(free: number, total: number)}
+  {@const share = Math.min(1, Math.max(0, (total - free) / total))}
+  <span class="space" title="{formatSpace(free)} free of {formatSpace(total)}">
+    <span class="space-bar"><span class="space-fill" class:warn={share > 0.8} class:full={share > 0.95} style:width="{Math.max(2, share * 100)}%"></span></span>
+    <span class="space-text">{formatSpace(free)} free of {formatSpace(total)}</span>
+  </span>
+{/snippet}
+
 {#snippet cloudLabel(remote: RemoteSummary, title: string)}
   {@const info = drives.info[remote.name]}
   {@const used = info?.usedBytes ?? null}
   {@const total = info?.totalBytes ?? null}
-  {@const share = used !== null && total ? Math.min(1, used / total) : null}
   <span class="label cloud-label">
     <span class="cloud-name">{title}</span>
     {#if info?.user && info.user !== title}
       <span class="cloud-user">{info.user}</span>
     {/if}
-    {#if share !== null && total}
-      <span class="space" title="{formatSpace(total - (used ?? 0))} free of {formatSpace(total)}">
-        <span class="space-bar"><span class="space-fill" class:warn={share > 0.8} class:full={share > 0.95} style:width="{Math.max(2, share * 100)}%"></span></span>
-        <span class="space-text">{formatSpace(total - (used ?? 0))} free of {formatSpace(total)}</span>
-      </span>
+    {#if total}
+      {@render spaceBar(total - (used ?? 0), total)}
     {/if}
   </span>
 {/snippet}
@@ -202,7 +224,12 @@
         onclick={() => onNavigate(loc, place.label)}
       >
         <span class="place-icon"><FileIcon name="" isDir={true} size={24} special={place.kind as SpecialFolder} /></span>
-        <span class="label">{place.label}</span>
+        {#if place.kind === "home" && localSpace[place.path]}
+          {@const sp = localSpace[place.path]!}
+          <span class="label cloud-label"><span class="cloud-name">{place.label}</span>{@render spaceBar(sp.free, sp.total)}</span>
+        {:else}
+          <span class="label">{place.label}</span>
+        {/if}
       </button>
     {/each}
     <button type="button" class="item" class:current={virtual === "recent"} onclick={() => onVirtual("recent")}>
@@ -262,7 +289,12 @@
           onclick={() => onOpenDrive(drive)}
         >
           <HardDrive size={20} strokeWidth={1.75} aria-hidden="true" />
-          <span class="label">{drive.label}</span>
+          {#if drive.mountPoint && localSpace[drive.mountPoint]}
+            {@const sp = localSpace[drive.mountPoint]!}
+            <span class="label cloud-label"><span class="cloud-name">{drive.label}</span>{@render spaceBar(sp.free, sp.total)}</span>
+          {:else}
+            <span class="label">{drive.label}</span>
+          {/if}
           {#if drive.mountPoint && (drive.removable || drive.mountPoint.startsWith("/media") || drive.mountPoint.startsWith("/run/media"))}
             <span class="eject" role="button" tabindex="-1" title={drive.removable ? "Eject" : "Unmount"} onclick={(e) => void eject(drive, e)} onkeydown={() => {}}>⏏</span>
           {/if}

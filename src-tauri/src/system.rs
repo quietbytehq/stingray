@@ -502,6 +502,42 @@ pub fn set_default_file_manager(restore: bool) -> AppResult<()> {
     run(Command::new("xdg-mime").args(["default", &id, "inode/directory"]), "Stingray couldn't change the default file manager.").map(|_| ())
 }
 
+/// Free and total bytes of the disk that holds a folder, for the sidebar's space bars.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskSpace {
+    pub free: u64,
+    pub total: u64,
+}
+
+#[cfg(unix)]
+fn space_of(path: &str) -> Option<DiskSpace> {
+    let c = std::ffi::CString::new(path).ok()?;
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
+        return None;
+    }
+    let unit = st.f_frsize as u64;
+    let total = st.f_blocks as u64 * unit;
+    (total > 0).then(|| DiskSpace { free: st.f_bavail as u64 * unit, total })
+}
+
+#[cfg(windows)]
+fn space_of(path: &str) -> Option<DiskSpace> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let wide: Vec<u16> = std::ffi::OsStr::new(path).encode_wide().chain(std::iter::once(0)).collect();
+    let (mut free, mut total, mut _all) = (0u64, 0u64, 0u64);
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, &mut _all) };
+    (ok != 0 && total > 0).then(|| DiskSpace { free, total })
+}
+
+/// Space left on the disk behind each folder (None where it can't be read).
+#[tauri::command]
+pub fn disk_space(paths: Vec<String>) -> Vec<Option<DiskSpace>> {
+    paths.iter().map(|p| space_of(p)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

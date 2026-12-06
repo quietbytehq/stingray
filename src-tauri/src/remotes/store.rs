@@ -214,7 +214,37 @@ pub async fn account_info(client: &RcClient, name: &str) -> AppResult<AccountInf
         let text = out.get("result").and_then(|v| v.as_str()).unwrap_or_default();
         info.user = user_from_userinfo(text);
     }
+    if info.user.is_none() {
+        // rclone can't report the account for Google Drive and OneDrive, so ask the service
+        // directly with the sign-in token rclone keeps (just refreshed by the call above).
+        let fresh = get_raw(client, name).await.unwrap_or(raw);
+        info.user = account_from_service(&fresh).await;
+    }
     Ok(info)
+}
+
+/// Asks Google or Microsoft who is signed in, using the connection's access token.
+async fn account_from_service(raw: &BTreeMap<String, String>) -> Option<String> {
+    let kind = raw.get("type")?.as_str();
+    let token: serde_json::Value = serde_json::from_str(raw.get("token")?).ok()?;
+    let access = token.get("access_token")?.as_str()?;
+    let url = match kind {
+        "drive" => "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)",
+        "onedrive" => "https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName,displayName",
+        _ => return None,
+    };
+    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build().ok()?;
+    let reply: serde_json::Value = http.get(url).bearer_auth(access).send().await.ok()?.json().await.ok()?;
+    let pick = |v: Option<&serde_json::Value>| v.and_then(|s| s.as_str()).filter(|s| !s.is_empty()).map(str::to_owned);
+    match kind {
+        "drive" => {
+            let user = reply.get("user")?;
+            pick(user.get("emailAddress")).or_else(|| pick(user.get("displayName")))
+        }
+        _ => pick(reply.get("mail"))
+            .or_else(|| pick(reply.get("userPrincipalName")))
+            .or_else(|| pick(reply.get("displayName"))),
+    }
 }
 
 /// Checks that a remote can be listed. Uses the remote root (or the network share's folder),

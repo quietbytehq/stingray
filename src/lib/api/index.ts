@@ -65,6 +65,7 @@ export const api = {
   listFiles: (remote: string, path: string) => invoke<FileEntry[]>("list_files", { remote, path }),
   searchStart: (req: SearchRequest) => invoke<void>("search_start", { req }),
   searchStop: () => invoke<void>("search_stop"),
+  diskSpace: (paths: string[]) => invoke<({ free: number; total: number } | null)[]>("disk_space", { paths }),
   createFolder: (remote: string, path: string) => invoke<void>("create_folder", { remote, path }),
   deleteItems: (remote: string, items: ItemRef[]) => invoke<void>("delete_items", { remote, items }),
   renameItem: (remote: string, path: string, isDir: boolean, newName: string) =>
