@@ -64,6 +64,7 @@ import Film from "@lucide/svelte/icons/film";
 import Eye from "@lucide/svelte/icons/eye";
 import EyeOff from "@lucide/svelte/icons/eye-off";
 import X from "@lucide/svelte/icons/x";
+import FolderSearch from "@lucide/svelte/icons/folder-search";
 import Unplug from "@lucide/svelte/icons/unplug";
 import Plug from "@lucide/svelte/icons/plug";
 
@@ -82,6 +83,7 @@ export {
   Eye,
   EyeOff,
   X,
+  FolderSearch,
   Unplug,
   Plug,
   FileText,

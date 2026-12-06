@@ -9,6 +9,7 @@ pub mod nfs;
 pub mod paths;
 pub mod quit;
 pub mod rclone;
+pub mod search;
 pub mod remotes;
 mod reveal;
 pub mod settings;
@@ -174,6 +175,8 @@ pub fn run() {
             desktop::take_initial_path,
             desktop::set_start_at_login,
             desktop::missing_snap_connections,
+            search::search_start,
+            search::search_stop,
             commands::app_info,
             commands::get_settings,
             commands::save_settings,

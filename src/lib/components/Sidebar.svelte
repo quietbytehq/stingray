@@ -142,10 +142,41 @@
       },
     ]);
   }
+
+  /** Bytes as "8.2 GB" for the free-space line under a cloud drive. */
+  function formatSpace(bytes: number): string {
+    const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+    let n = Math.max(0, bytes);
+    let u = 0;
+    while (n >= 1024 && u < units.length - 1) {
+      n /= 1024;
+      u++;
+    }
+    return `${n >= 100 || u === 0 ? Math.round(n) : n.toFixed(1)} ${units[u]}`;
+  }
 </script>
 
 {#snippet dot(light: Light)}
   <span class="dot {light}" title={LIGHT_TEXT[light]} aria-label={LIGHT_TEXT[light]}></span>
+{/snippet}
+
+{#snippet cloudLabel(remote: RemoteSummary, title: string)}
+  {@const info = drives.info[remote.name]}
+  {@const used = info?.usedBytes ?? null}
+  {@const total = info?.totalBytes ?? null}
+  {@const share = used !== null && total ? Math.min(1, used / total) : null}
+  <span class="label cloud-label">
+    <span class="cloud-name">{title}</span>
+    {#if info?.user && info.user !== title}
+      <span class="cloud-user">{info.user}</span>
+    {/if}
+    {#if share !== null && total}
+      <span class="space" title="{formatSpace(total - (used ?? 0))} free of {formatSpace(total)}">
+        <span class="space-bar"><span class="space-fill" class:warn={share > 0.8} class:full={share > 0.95} style:width="{Math.max(2, share * 100)}%"></span></span>
+        <span class="space-text">{formatSpace(total - (used ?? 0))} free of {formatSpace(total)}</span>
+      </span>
+    {/if}
+  </span>
 {/snippet}
 
 <aside class="sidebar" aria-label="Locations">
@@ -264,7 +295,7 @@
             provider={id}
             badge={accounts.length > 1 ? { letter: name.slice(0, 1).toUpperCase(), color: drives.badgeColor(remote) } : null}
           />
-          <span class="label">{accounts.length > 1 ? name : CLOUD_TITLES[id]}</span>
+          {@render cloudLabel(remote, accounts.length > 1 ? name : CLOUD_TITLES[id])}
           {@render dot(drives.light(remote.name))}
         </button>
       {:else}
@@ -279,7 +310,7 @@
       {@const loc = remoteLoc(remote)}
       <button type="button" class="item" class:current={isCurrentRemote(remote)} class:drop={drag.over === dropKey(loc)} data-drop={dropKey(loc)} onclick={() => onNavigate(loc, drives.displayName(remote))} oncontextmenu={(e) => remoteMenu(e, remote)}>
         <BrandIcon provider={null} />
-        <span class="label">{drives.displayName(remote)}</span>
+        {@render cloudLabel(remote, drives.displayName(remote))}
         {@render dot(drives.light(remote.name))}
       </button>
     {/each}
@@ -510,6 +541,49 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .cloud-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .cloud-name,
+  .cloud-user,
+  .space-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cloud-user,
+  .space-text {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+  .space {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 2px;
+  }
+  .space-bar {
+    display: block;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--control-bg, rgba(127, 127, 127, 0.2));
+    overflow: hidden;
+  }
+  .space-fill {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .space-fill.warn {
+    background: #e0a020;
+  }
+  .space-fill.full {
+    background: #d9443a;
   }
   .dot {
     width: 8px;

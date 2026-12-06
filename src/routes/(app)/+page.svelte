@@ -17,9 +17,10 @@
     sameLocation,
     type Location,
   } from "$lib/util/location";
-  import { Copy, Plus, Columns2, SquareTerminal, Rows3, Info, ArrowLeft, ArrowRight, ChevronRight, Eye, EyeOff, FolderPlus, LayoutGrid, List, RefreshCw, Search } from "$lib/icons";
+  import { Copy, Plus, Columns2, SquareTerminal, Rows3, Info, ArrowLeft, ArrowRight, ChevronRight, Eye, EyeOff, FolderPlus, LayoutGrid, List, RefreshCw, Search, FolderSearch } from "$lib/icons";
   import Sidebar from "$lib/components/Sidebar.svelte";
   import FileView from "$lib/components/FileView.svelte";
+  import SearchDialog from "$lib/components/SearchDialog.svelte";
   import ContextMenu, { type MenuItem } from "$lib/components/ContextMenu.svelte";
   import Dialog from "$lib/components/Dialog.svelte";
   import RemoteWizard from "$lib/components/RemoteWizard.svelte";
@@ -379,6 +380,7 @@
   /** Open Settings section, or null when Settings is closed. */
   let settingsAt = $state<string | null>(null);
   let clipboard = $state<{ payload: DragPayload; cut: boolean } | null>(null);
+  const cutPaths = $derived(new Set(clipboard?.cut ? clipboard.payload.entries.map((e) => e.path) : []));
   let externalOver = $state(false);
 
   const home = $derived(drives.places.find((p) => p.kind === "home"));
@@ -589,6 +591,39 @@
     if (!downloads) return;
     await queue([request({ from: loc, entries: [entry] }, { kind: "local", path: downloads.path }, false, entry)]);
     notice = `Downloading ${entry.name} to ${downloads.label}.`;
+  }
+
+  // ---- Search window --------------------------------------------------------------------------
+  let showSearch = $state(false);
+
+  /** The folder a search result lives in, as a place Stingray can browse to. */
+  function holderOf(where: Location, entry: FileEntry): Location {
+    const i = Math.max(entry.path.lastIndexOf("/"), entry.path.lastIndexOf("\\"));
+    const dir = i > 0 ? entry.path.slice(0, i) : where.kind === "local" ? "/" : "";
+    return where.kind === "local" ? { kind: "local", path: dir } : { kind: "remote", remote: where.remote, path: dir };
+  }
+
+  function placeLabel(where: Location): string | undefined {
+    if (where.kind !== "remote") return undefined;
+    const remote = drives.remotes.find((r) => r.name === where.remote);
+    return remote ? drives.displayName(remote) : where.remote;
+  }
+
+  function showFound(where: Location, entry: FileEntry) {
+    showSearch = false;
+    go(holderOf(where, entry), placeLabel(where));
+    selected = new Set([entry.path]);
+  }
+
+  function openFound(where: Location, entry: FileEntry) {
+    showSearch = false;
+    if (entry.isDir) {
+      go(where.kind === "local" ? { kind: "local", path: entry.path } : { kind: "remote", remote: where.remote, path: entry.path }, placeLabel(where));
+      return;
+    }
+    go(holderOf(where, entry), placeLabel(where));
+    selected = new Set([entry.path]);
+    void open(entry);
   }
 
   async function openNfs(share: NfsShareView) {
@@ -850,7 +885,8 @@
   // ---- Keyboard -----------------------------------------------------------------------------
   function keydown(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
-    if (target.tagName === "INPUT" || menu || wizardFor || connectServer || settingsAt) return;
+    const typing = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable || !!target.closest?.(".xterm");
+    if (typing || menu || wizardFor || connectServer || settingsAt || showSearch) return;
     const zoom = event.ctrlKey && (event.key === "+" || event.key === "=" || event.key === "-");
     if (zoom && settings.value) {
       const step = event.key === "-" ? -8 : 8;
@@ -865,6 +901,8 @@
       return;
     }
     const ctrl = event.ctrlKey || event.metaKey;
+    // Letter shortcuts by key position too, so Ctrl+C/X/V/A work with any keyboard layout (e.g. Urdu, Arabic).
+    const letter = event.code.startsWith("Key") ? event.code.slice(3).toLowerCase() : event.key.toLowerCase();
     const single = selectedEntries.length === 1 ? selectedEntries[0] : null;
     if (event.altKey && event.key === "ArrowLeft") goBack();
     else if (event.altKey && event.key === "ArrowRight") goForward();
@@ -894,11 +932,13 @@
     else if (event.key === "F5") void load();
     else if (ctrl && event.shiftKey && event.key.toLowerCase() === "n") void newFolder();
     else if (ctrl && event.key.toLowerCase() === "h") showHidden = !showHidden;
-    else if (ctrl && event.key.toLowerCase() === "a") selected = new Set(visible.map((e) => e.path));
-    else if (ctrl && event.key.toLowerCase() === "c") copySelection(false);
-    else if (ctrl && event.key.toLowerCase() === "x") copySelection(true);
-    else if (ctrl && event.key.toLowerCase() === "v") void paste();
-    else if (ctrl && event.key.toLowerCase() === "f") document.getElementById("search")?.focus();
+    else if (ctrl && letter === "a") selected = new Set(visible.map((e) => e.path));
+    else if (ctrl && letter === "c") copySelection(false);
+    else if (ctrl && letter === "x") copySelection(true);
+    else if (ctrl && letter === "v") void paste();
+    else if (event.key === "Escape" && clipboard?.cut) clipboard = null;
+    else if (ctrl && event.shiftKey && letter === "f") showSearch = true;
+    else if (ctrl && letter === "f") document.getElementById("search")?.focus();
     else return;
     event.preventDefault();
   }
@@ -1103,6 +1143,10 @@
             <List size={18} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
+        <button type="button" class="find-files" title="Search for files (Ctrl+Shift+F)" onclick={() => (showSearch = true)}>
+          <FolderSearch size={16} strokeWidth={1.75} aria-hidden="true" />
+          <span>Search</span>
+        </button>
         <label class="search">
           <Search size={14} strokeWidth={1.75} aria-hidden="true" />
           <input id="search" type="search" placeholder="Search this folder" bind:value={query} spellcheck="false" />
@@ -1164,6 +1208,7 @@
       </div>
     {:else}
       <FileView
+        cutPaths={cutPaths}
         {loc}
         sortKey={viewPrefs.sort.key}
         sortDescending={viewPrefs.sort.descending}
@@ -1274,6 +1319,16 @@
       sendPicker = null;
       void transfer({ from, entries }, target, !move, move);
     }}
+  />
+{/if}
+
+{#if showSearch}
+  <SearchDialog
+    current={loc}
+    homePath={home?.path ?? null}
+    onClose={() => (showSearch = false)}
+    onOpen={openFound}
+    onShowInFolder={showFound}
   />
 {/if}
 
@@ -1453,6 +1508,21 @@
   }
   .banner {
     padding: 12px 16px 0;
+  }
+  .find-files {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 7px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 500;
+    flex: none;
+  }
+  .find-files :global(svg) {
+    color: #fff;
   }
   .plugs {
     border: 1px solid var(--border, rgba(127, 127, 127, 0.3));

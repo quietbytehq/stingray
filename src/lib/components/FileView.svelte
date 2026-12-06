@@ -13,6 +13,7 @@
     mode,
     selected = $bindable(),
     renaming = null,
+    cutPaths = new Set<string>(),
     iconSize = 56,
     sortKey = "name",
     sortDescending = false,
@@ -29,6 +30,8 @@
     selected: Set<string>;
     /** Path of the item being renamed in place, if any. */
     renaming?: string | null;
+    /** Files waiting to be moved by Ctrl+V; shown dimmed, as in Windows Explorer. */
+    cutPaths?: Set<string>;
     /** Current sort, shown as an arrow on the list view's column headers. */
     sortKey?: string;
     sortDescending?: boolean;
@@ -153,6 +156,7 @@
           tabindex="-1"
           aria-selected={selected.has(entry.path)}
           class:selected={selected.has(entry.path)}
+          class:cut={cutPaths.has(entry.path)}
           class:drop={target !== undefined && drag.over === target}
           class:dragging={drag.payload?.entries.some((e) => e.path === entry.path)}
           data-drop={target}
@@ -185,6 +189,7 @@
           <tr
             aria-selected={selected.has(entry.path)}
             class:selected={selected.has(entry.path)}
+          class:cut={cutPaths.has(entry.path)}
             class:drop={target !== undefined && drag.over === target}
             data-drop={target}
             onclick={(e) => click(e, entry)}
@@ -313,6 +318,9 @@
   }
   tbody tr:nth-child(even) {
     background: color-mix(in srgb, var(--control-bg) 45%, transparent);
+  }
+  .cut {
+    opacity: 0.45;
   }
   tbody tr.selected {
     background: var(--accent);

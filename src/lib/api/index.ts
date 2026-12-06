@@ -63,6 +63,8 @@ export const api = {
 
   inspectLocalPaths: (paths: string[]) => invoke<LocalEntry[]>("inspect_local_paths", { paths }),
   listFiles: (remote: string, path: string) => invoke<FileEntry[]>("list_files", { remote, path }),
+  searchStart: (req: SearchRequest) => invoke<void>("search_start", { req }),
+  searchStop: () => invoke<void>("search_stop"),
   createFolder: (remote: string, path: string) => invoke<void>("create_folder", { remote, path }),
   deleteItems: (remote: string, items: ItemRef[]) => invoke<void>("delete_items", { remote, items }),
   renameItem: (remote: string, path: string, isDir: boolean, newName: string) =>
@@ -149,4 +151,18 @@ export function asAppError(err: unknown): AppError {
   if (isAppError(err)) return err;
   const raw = err instanceof Error ? err.message : String(err);
   return { kind: "internal", message: "Something went wrong inside Stingray. Try again.", details: raw };
+}
+
+/** What the Search window asks for; mirrors `search::SearchRequest`. */
+export interface SearchRequest {
+  id: number;
+  kind: "local" | "remote";
+  remote?: string | null;
+  root: string;
+  query: string;
+  modifiedDays?: number | null;
+  minSize?: number | null;
+  maxSize?: number | null;
+  includeHidden?: boolean;
+  filesOnly?: boolean;
 }

@@ -21,3 +21,4 @@ src/.svelte-kit/
 # Built packages
 *.snap
 dist/
+build-logs/
