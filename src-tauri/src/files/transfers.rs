@@ -403,6 +403,16 @@ impl TransferQueue {
             });
             self.emit();
             if status.finished {
+                if status.success && request.is_dir && request.mode == Mode::Move {
+                    // sync/move empties the source folder but leaves the folder itself behind;
+                    // remove it now. rmdir only succeeds on an empty folder, so nothing is lost.
+                    let _ = client
+                        .call_value(
+                            "operations/rmdir",
+                            &json!({ "fs": fs_of(&request.source, None), "remote": request.name }),
+                        )
+                        .await;
+                }
                 return if status.success {
                     Ok(())
                 } else {

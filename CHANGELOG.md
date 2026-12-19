@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.2
+
+- Moving a folder no longer leaves an empty copy of it behind in the old place.
+- The folder on screen now refreshes by itself when a copy, move or download into it finishes, even very quick ones.
+
 ## 2.2.1
 
 - Search: wildcards work as in Windows (*.pdf, report?.docx), and "Documents" now includes PDFs, spreadsheets and presentations.

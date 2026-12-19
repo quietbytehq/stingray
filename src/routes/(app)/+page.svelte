@@ -712,11 +712,23 @@
   }
 
   // Reload the folder on screen when a transfer into or out of it finishes.
-  let lastActive = 0;
+  // Watches each transfer's own state, so even a copy that starts and ends between two updates
+  // (or one ending while another starts) refreshes the folder on screen.
+  const settled = new Set<number>();
+  let reloadTimer = 0;
   $effect(() => {
-    const active = transfers.active.length;
-    if (active < lastActive) void load();
-    lastActive = active;
+    let changed = false;
+    for (const item of transfers.items) {
+      const over = item.state.state !== "queued" && item.state.state !== "running";
+      if (over && !settled.has(item.id)) {
+        settled.add(item.id);
+        changed = true;
+      }
+    }
+    if (changed && virtualView === null) {
+      window.clearTimeout(reloadTimer);
+      reloadTimer = window.setTimeout(() => void load(), 250);
+    }
   });
 
   // ---- Everyday operations ------------------------------------------------------------------
